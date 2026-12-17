@@ -1,0 +1,27 @@
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: task-schedule-server
+    restart: unless-stopped
+    ports:
+      - "6060:8080"
+    volumes:
+      - ./server/data:/app/data
+    environment:
+      - SERVER_PORT=8080
+      - SERVER_MODE=release
+      - DATABASE_DRIVER=sqlite
+      - DATABASE_DSN=/app/data/app.db
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: task-schedule-web
+    restart: unless-stopped
+    ports:
+      - "6061:80"
+    depends_on:
+      - server

@@ -1,0 +1,19 @@
+server:
+  port: 8080
+  mode: debug
+  base_url: "http://localhost:8080"
+
+database:
+  driver: sqlite # sqlite | postgres
+  dsn: "data/app.db"
+
+jwt:
+  secret: "task-schedule-secret-key-2026-safe"
+  expire: 168h # 7 days
+
+totp:
+  encrypt_key: "12345678901234567890123456789012" # 32-byte key for AES-256
+
+scheduler:
+  domain_check_cron: "0 10 * * *" # 10:00 Asia/Shanghai
+  reminder_check_cron: "0 8 * * *" # 8:00 AM daily
