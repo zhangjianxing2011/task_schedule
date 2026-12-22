@@ -36,6 +36,7 @@ export interface CreateDomainParams {
 }
 
 export interface UpdateDomainParams {
+  domain?: string
   remark?: string
   reminderDays?: number
   enabled?: boolean
@@ -50,7 +51,7 @@ export function createDomainApi(data: CreateDomainParams) {
 }
 
 export function updateDomainApi(id: number, data: UpdateDomainParams) {
-  return request.put<DomainItem>(`/domains/${id}`, data)
+  return request.put<DomainItem, DomainItem>(`/domains/${id}`, data)
 }
 
 export function deleteDomainApi(id: number) {

@@ -21,6 +21,22 @@ func NewDomainService(db *gorm.DB) *DomainService {
 	return &DomainService{db: db, sslCheck: CheckSSL, whoisCheck: CheckWhois, notify: NewNotificationService(db, NewTelegramService())}
 }
 
+// SetCheckProbes overrides SSL and WHOIS probes (used in tests).
+func (s *DomainService) SetCheckProbes(ssl, whois func(string) (*time.Time, error)) {
+	if ssl != nil {
+		s.sslCheck = ssl
+	}
+	if whois != nil {
+		s.whoisCheck = whois
+	}
+}
+
+var (
+	ErrDomainNotFound  = errors.New("域名记录不存在")
+	ErrDomainInvalid   = errors.New("域名格式不正确")
+	ErrDomainDuplicate = errors.New("该域名已存在")
+)
+
 type CreateDomainRequest struct {
 	Domain       string `json:"domain" binding:"required"`
 	Remark       string `json:"remark" binding:"max=500"`
@@ -28,6 +44,7 @@ type CreateDomainRequest struct {
 }
 
 type UpdateDomainRequest struct {
+	Domain       *string `json:"domain"`
 	Remark       *string `json:"remark" binding:"omitempty,max=500"`
 	ReminderDays *int    `json:"reminderDays"`
 	Enabled      *bool   `json:"enabled"`
@@ -48,14 +65,16 @@ func (s *DomainService) Create(userID uint, req *CreateDomainRequest) (*model.Do
 
 func (s *DomainService) create(userID uint, req *CreateDomainRequest) (*model.Domain, error) {
 	cleaned := CleanDomain(req.Domain)
-	if cleaned == "" {
-		return nil, errors.New("域名格式不正确")
+	if cleaned == "" || len(cleaned) > 255 {
+		return nil, ErrDomainInvalid
 	}
 
 	var count int64
-	s.db.Model(&model.Domain{}).Where("user_id = ? AND domain = ?", userID, cleaned).Count(&count)
+	if err := s.db.Model(&model.Domain{}).Where("user_id = ? AND domain = ?", userID, cleaned).Count(&count).Error; err != nil {
+		return nil, err
+	}
 	if count > 0 {
-		return nil, errors.New("该域名已存在")
+		return nil, ErrDomainDuplicate
 	}
 
 	reminderDays := req.ReminderDays
@@ -151,12 +170,52 @@ func (s *DomainService) List(userID uint, page, pageSize int, search, status, st
 }
 
 func (s *DomainService) Update(userID, id uint, req *UpdateDomainRequest) (*model.Domain, error) {
+	item, domainChanged, err := s.update(userID, id, req)
+	if err == nil && domainChanged && item.Enabled {
+		go s.CheckDomain(userID, item.ID)
+	}
+	return item, err
+}
+
+func (s *DomainService) update(userID, id uint, req *UpdateDomainRequest) (*model.Domain, bool, error) {
 	var item model.Domain
 	if err := s.db.Where("id = ? AND user_id = ?", id, userID).First(&item).Error; err != nil {
-		return nil, errors.New("域名记录不存在")
+		return nil, false, ErrDomainNotFound
 	}
 
 	updates := map[string]interface{}{}
+	domainChanged := false
+	if req.Domain != nil {
+		cleaned := CleanDomain(*req.Domain)
+		if cleaned == "" || len(cleaned) > 255 {
+			return nil, false, ErrDomainInvalid
+		}
+		if cleaned != item.Domain {
+			var count int64
+			if err := s.db.Model(&model.Domain{}).
+				Where("user_id = ? AND domain = ? AND id != ?", userID, cleaned, item.ID).
+				Count(&count).Error; err != nil {
+				return nil, false, err
+			}
+			if count > 0 {
+				return nil, false, ErrDomainDuplicate
+			}
+
+			domainChanged = true
+			item.Domain = cleaned
+			item.SSLExpireAt = nil
+			item.DomainExpireAt = nil
+			item.LastCheckedAt = nil
+			item.CheckError = ""
+
+			updates["domain"] = cleaned
+			updates["ssl_expire_at"] = nil
+			updates["domain_expire_at"] = nil
+			updates["last_checked_at"] = nil
+			updates["check_error"] = ""
+		}
+	}
+
 	if req.Remark != nil {
 		item.Remark = strings.TrimSpace(*req.Remark)
 		updates["remark"] = item.Remark
@@ -172,11 +231,11 @@ func (s *DomainService) Update(userID, id uint, req *UpdateDomainRequest) (*mode
 
 	if len(updates) > 0 {
 		if err := s.db.Model(&item).Updates(updates).Error; err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 
-	return &item, nil
+	return &item, domainChanged, nil
 }
 
 func (s *DomainService) Delete(userID, id uint) error {
@@ -212,13 +271,17 @@ func (s *DomainService) CheckDomain(userID, id uint) (*model.Domain, error) {
 		failures = append(failures, fmt.Sprintf("WHOIS: %s", probeFailure(who.err)))
 	}
 	updates["check_error"] = strings.Join(failures, " | ")
-	// Save only probe data. A concurrent edit or deletion must survive a slow check.
-	result := s.db.Model(&model.Domain{}).Where("id = ? AND user_id = ?", id, userID).Updates(updates)
+	// Save only probe data. A concurrent edit, domain change, or deletion must survive a slow check.
+	result := s.db.Model(&model.Domain{}).Where("id = ? AND user_id = ? AND domain = ?", id, userID, item.Domain).Updates(updates)
 	if result.Error != nil {
 		return nil, result.Error
 	}
 	if result.RowsAffected == 0 {
-		return nil, errors.New("域名记录不存在")
+		var current model.Domain
+		if err := s.db.Where("id = ? AND user_id = ?", id, userID).First(&current).Error; err == nil {
+			return &current, nil
+		}
+		return nil, ErrDomainNotFound
 	}
 	var current model.Domain
 	if err := s.db.Where("id = ? AND user_id = ?", id, userID).First(&current).Error; err != nil {

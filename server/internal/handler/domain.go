@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strconv"
 
 	"task-schedule-server/internal/common"
@@ -56,6 +57,10 @@ func (h *DomainHandler) Create(c *gin.Context) {
 
 	item, err := h.domainService.Create(userID, &req)
 	if err != nil {
+		if errors.Is(err, service.ErrDomainInvalid) {
+			common.Fail(c, common.ErrCodeParam, err.Error())
+			return
+		}
 		common.Fail(c, common.ErrCodeConflict, err.Error())
 		return
 	}
@@ -84,7 +89,14 @@ func (h *DomainHandler) Update(c *gin.Context) {
 
 	item, err := h.domainService.Update(userID, uint(idParam), &req)
 	if err != nil {
-		common.Fail(c, common.ErrCodeInternal, err.Error())
+		switch {
+		case errors.Is(err, service.ErrDomainInvalid):
+			common.Fail(c, common.ErrCodeParam, err.Error())
+		case errors.Is(err, service.ErrDomainDuplicate):
+			common.Fail(c, common.ErrCodeConflict, err.Error())
+		default:
+			common.Fail(c, common.ErrCodeInternal, err.Error())
+		}
 		return
 	}
 

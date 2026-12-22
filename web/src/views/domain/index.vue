@@ -194,11 +194,14 @@
 
     <!-- Edit Dialog -->
     <el-dialog v-model="editDialogVisible" title="修改域名配置" width="460px">
-      <el-form label-position="top">
-        <el-form-item label="域名">
-          <el-input :value="currentEditItem?.domain" disabled />
+      <el-form ref="editFormRef" :model="editForm" :rules="editRules" label-position="top">
+        <el-form-item label="域名" prop="domain">
+          <el-input
+            v-model="editForm.domain"
+            placeholder="例如: example.com 或 api.example.com"
+          />
         </el-form-item>
-        <el-form-item label="备注（选填）">
+        <el-form-item label="备注（选填）" prop="remark">
           <el-input
             v-model="editForm.remark"
             type="textarea"
@@ -208,7 +211,7 @@
             placeholder="例如：客户门户、生产环境"
           />
         </el-form-item>
-        <el-form-item label="提前提醒天数">
+        <el-form-item label="提前提醒天数" prop="reminderDays">
           <el-input-number
             v-model="editForm.reminderDays"
             :min="1"
@@ -267,12 +270,29 @@ const addRules: FormRules = {
 
 // Edit Form
 const editDialogVisible = ref(false)
+const editFormRef = ref<FormInstance>()
 const currentEditItem = ref<DomainItem | null>(null)
 const editForm = reactive({
+  domain: '',
   remark: '',
   reminderDays: 7,
   enabled: true,
 })
+const editRules: FormRules = {
+  domain: [
+    {
+      required: true,
+      validator: (_rule, value, callback) => {
+        if (!value || !String(value).trim()) {
+          callback(new Error('请输入域名'))
+          return
+        }
+        callback()
+      },
+      trigger: 'blur',
+    },
+  ],
+}
 
 function handleSearch() {
   currentPage.value = 1
@@ -337,29 +357,40 @@ async function handleAddSubmit() {
 
 function openEditDialog(item: DomainItem) {
   currentEditItem.value = item
+  editForm.domain = item.domain
   editForm.remark = item.remark ?? ''
   editForm.reminderDays = item.reminderDays
   editForm.enabled = item.enabled
   editDialogVisible.value = true
+  editFormRef.value?.clearValidate()
 }
 
 async function handleEditSubmit() {
-  if (!currentEditItem.value) return
-  submitLoading.value = true
-  try {
-    await updateDomainApi(currentEditItem.value.id, {
-      remark: editForm.remark,
-      reminderDays: editForm.reminderDays,
-      enabled: editForm.enabled,
-    })
-    ElMessage.success('修改成功')
-    editDialogVisible.value = false
-    loadDomains()
-  } catch (e) {
-    // handled
-  } finally {
-    submitLoading.value = false
-  }
+  if (!currentEditItem.value || !editFormRef.value) return
+  await editFormRef.value.validate(async (valid) => {
+    if (!valid || !currentEditItem.value) return
+    submitLoading.value = true
+    try {
+      const updated = await updateDomainApi(currentEditItem.value.id, {
+        domain: editForm.domain,
+        remark: editForm.remark,
+        reminderDays: editForm.reminderDays,
+        enabled: editForm.enabled,
+      })
+      const domainChanged = Boolean(updated?.domain && updated.domain !== currentEditItem.value.domain)
+      ElMessage.success(
+        domainChanged && editForm.enabled
+          ? '修改成功，已在后台重新启动检测'
+          : '修改成功'
+      )
+      editDialogVisible.value = false
+      loadDomains()
+    } catch (e) {
+      // handled
+    } finally {
+      submitLoading.value = false
+    }
+  })
 }
 
 async function handleToggleEnabled(item: DomainItem, enabled: boolean) {

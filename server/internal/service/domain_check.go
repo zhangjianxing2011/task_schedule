@@ -18,9 +18,10 @@ func CleanDomain(raw string) string {
 	d := strings.TrimSpace(raw)
 	if strings.Contains(d, "://") {
 		u, err := url.Parse(d)
-		if err == nil && u.Hostname() != "" {
-			d = u.Hostname()
+		if err != nil || u.Hostname() == "" {
+			return ""
 		}
+		d = u.Hostname()
 	}
 	// Strip port if present
 	if host, _, err := net.SplitHostPort(d); err == nil {
@@ -29,7 +30,11 @@ func CleanDomain(raw string) string {
 	// Strip trailing slashes or paths
 	parts := strings.Split(d, "/")
 	d = parts[0]
-	return strings.ToLower(strings.TrimSpace(d))
+	d = strings.ToLower(strings.TrimSpace(d))
+	if strings.ContainsAny(d, " \t\r\n") {
+		return ""
+	}
+	return d
 }
 
 // CheckSSL connects to domain:443 with SNI and returns the certificate expiration date
