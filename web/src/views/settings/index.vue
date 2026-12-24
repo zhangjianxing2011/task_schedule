@@ -139,7 +139,7 @@
 
           <el-form label-position="top">
             <!-- Domain Check Cron -->
-            <el-form-item label="域名证书与 WHOIS 巡检时间（北京时间）">
+            <el-form-item label="域名证书巡检与 WHOIS 更新（北京时间）">
               <el-input
                 v-model="form.domainCheckCron"
                 placeholder="例如: 0 10 * * * (每天上午 10:00)"
@@ -163,7 +163,7 @@
               </div>
 
               <div class="form-tip">
-                默认每天北京时间 10:00 检测启用的域名。SSL 或 WHOIS 检测超时、失败时，会通过已绑定的 Telegram 发送通知。
+                默认每天北京时间 10:00 检测启用域名的 SSL 证书。数据库没有 WHOIS 到期时间，或距离到期提醒还有 1 天时，才会更新 WHOIS。检测超时、失败时，会通过已绑定的 Telegram 发送通知。
               </div>
             </el-form-item>
 

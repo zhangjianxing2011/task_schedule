@@ -59,5 +59,5 @@ export function deleteDomainApi(id: number) {
 }
 
 export function checkDomainApi(id: number) {
-  return request.post<DomainItem, DomainItem>(`/domains/${id}/check`, undefined, { timeout: 30000 })
+  return request.post<DomainItem, DomainItem>(`/domains/${id}/check`, undefined, { timeout: 180000 })
 }

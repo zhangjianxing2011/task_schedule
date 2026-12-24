@@ -346,7 +346,7 @@
                   <el-input-number
                     v-model="form.timeoutSeconds"
                     :min="1"
-                    :max="60"
+                    :max="180"
                     style="width: 100%"
                   />
                 </el-form-item>
@@ -652,7 +652,7 @@ const form = ref({
   method: 'GET',
   headers: '',
   body: '',
-  timeoutSeconds: 10,
+  timeoutSeconds: 60,
   expectedStatus: 200,
   assertType: 'contains',
   assertTarget: '',
@@ -747,7 +747,7 @@ function handleOpenCreate() {
     method: 'GET',
     headers: '',
     body: '',
-    timeoutSeconds: 10,
+    timeoutSeconds: 60,
     expectedStatus: 200,
     assertType: 'contains',
     assertTarget: '',
@@ -770,7 +770,7 @@ function handleEdit(row: ApiMonitor) {
     method: row.method || 'GET',
     headers: row.headers || '',
     body: row.body || '',
-    timeoutSeconds: row.timeoutSeconds || 10,
+    timeoutSeconds: row.timeoutSeconds || 60,
     expectedStatus: row.expectedStatus,
     assertType: row.assertType || 'contains',
     assertTarget: row.assertTarget || '',

@@ -254,8 +254,41 @@ func (s *DomainService) CheckDomain(userID, id uint) (*model.Domain, error) {
 	if err := s.db.Where("id = ? AND user_id = ?", id, userID).First(&item).Error; err != nil {
 		return nil, errors.New("域名记录不存在")
 	}
+	return s.checkDomainItem(userID, id, item, true)
+}
 
-	ssl, who := runProbes(item.Domain, 10*time.Second, s.sslCheck, s.whoisCheck)
+// CheckDomainScheduled updates SSL daily, but refreshes WHOIS only when the
+// expiry is unknown or close enough to the configured reminder window.
+func (s *DomainService) CheckDomainScheduled(userID, id uint) (*model.Domain, error) {
+	var item model.Domain
+	if err := s.db.Where("id = ? AND user_id = ?", id, userID).First(&item).Error; err != nil {
+		return nil, errors.New("域名记录不存在")
+	}
+	return s.checkDomainItem(userID, id, item, shouldRefreshWhois(item, time.Now()))
+}
+
+func shouldRefreshWhois(item model.Domain, now time.Time) bool {
+	if item.DomainExpireAt == nil {
+		return true
+	}
+	reminderDays := item.ReminderDays
+	if reminderDays <= 0 {
+		reminderDays = 7
+	}
+	remainingDays := int(item.DomainExpireAt.Sub(now).Hours() / 24)
+	// Refresh once on the day before the reminder window starts. The next
+	// reminder scan can then use the freshly fetched WHOIS expiry without
+	// querying WHOIS on every day of the reminder window.
+	return remainingDays == reminderDays+1
+}
+
+func (s *DomainService) checkDomainItem(userID, id uint, item model.Domain, refreshWhois bool) (*model.Domain, error) {
+	var whoisProbe domainProbe
+	if refreshWhois {
+		whoisProbe = s.whoisCheck
+	}
+
+	ssl, who := runProbes(item.Domain, whoisRequestTimeout, s.sslCheck, whoisProbe)
 	updates := map[string]any{"last_checked_at": time.Now()}
 	var failures []string
 	if ssl.expiry != nil {
@@ -269,6 +302,13 @@ func (s *DomainService) CheckDomain(userID, id uint) (*model.Domain, error) {
 	}
 	if who.err != nil {
 		failures = append(failures, fmt.Sprintf("WHOIS: %s", probeFailure(who.err)))
+	}
+	if !refreshWhois && item.CheckError != "" {
+		for _, previous := range strings.Split(item.CheckError, " | ") {
+			if strings.HasPrefix(previous, "WHOIS:") {
+				failures = append(failures, previous)
+			}
+		}
 	}
 	updates["check_error"] = strings.Join(failures, " | ")
 	// Save only probe data. A concurrent edit, domain change, or deletion must survive a slow check.

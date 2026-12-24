@@ -98,9 +98,9 @@ export function deleteApiMonitorApi(id: number) {
 }
 
 export function checkApiMonitorApi(id: number) {
-  return request.post<CheckResult>(`/api-monitors/${id}/check`)
+  return request.post<CheckResult>(`/api-monitors/${id}/check`, undefined, { timeout: 180000 })
 }
 
 export function testDirectApi(data: CreateApiMonitorParams) {
-  return request.post<CheckResult>('/api-monitors/test', data)
+  return request.post<CheckResult>('/api-monitors/test', data, { timeout: 180000 })
 }

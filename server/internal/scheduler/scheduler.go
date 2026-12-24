@@ -58,7 +58,7 @@ func (s *Scheduler) RunDomainInspection() {
 		}
 	}()
 
-	log.Println("[Scheduler] 开始每日域名证书与WHOIS巡检...")
+	log.Println("[Scheduler] 开始每日证书巡检与临近到期 WHOIS 更新...")
 	var domains []model.Domain
 	if err := s.db.Where("enabled = ?", true).Find(&domains).Error; err != nil {
 		log.Printf("[Scheduler] 巡检查询失败: %v", err)
@@ -66,7 +66,7 @@ func (s *Scheduler) RunDomainInspection() {
 	}
 
 	for _, d := range domains {
-		if _, err := s.domainService.CheckDomain(d.UserID, d.ID); err != nil {
+		if _, err := s.domainService.CheckDomainScheduled(d.UserID, d.ID); err != nil {
 			log.Printf("[Scheduler] 检测域名 %s 失败: %v", d.Domain, err)
 		}
 	}

@@ -14,6 +14,8 @@ import (
 	whoisparser "github.com/likexian/whois-parser"
 )
 
+const whoisRequestTimeout = 3 * time.Minute
+
 func CleanDomain(raw string) string {
 	d := strings.TrimSpace(raw)
 	if strings.Contains(d, "://") {
@@ -84,7 +86,7 @@ func CheckWhois(domain string) (*time.Time, error) {
 		return nil, fmt.Errorf("域名不能为空")
 	}
 
-	client := whois.NewClient().SetDialer(&net.Dialer{Timeout: 4 * time.Second}).SetTimeout(4 * time.Second)
+	client := whois.NewClient().SetDialer(&net.Dialer{Timeout: whoisRequestTimeout}).SetTimeout(whoisRequestTimeout)
 	raw, err := client.Whois(cleaned)
 	if err != nil {
 		return nil, fmt.Errorf("WHOIS 查询失败: %w", err)
@@ -149,7 +151,13 @@ func runProbes(domain string, budget time.Duration, ssl, whoisProbe domainProbe)
 		}()
 		return done
 	}
-	a, b := start(ssl), start(whoisProbe)
+	var a, b <-chan probeResult
+	if ssl != nil {
+		a = start(ssl)
+	}
+	if whoisProbe != nil {
+		b = start(whoisProbe)
+	}
 	var left, right probeResult
 	for a != nil || b != nil {
 		select {

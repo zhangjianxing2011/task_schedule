@@ -25,6 +25,21 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	defaultApiMonitorTimeoutSeconds = 60
+	maxApiMonitorTimeoutSeconds     = 180
+)
+
+func normalizeApiMonitorTimeout(timeoutSeconds int) int {
+	if timeoutSeconds <= 0 {
+		return defaultApiMonitorTimeoutSeconds
+	}
+	if timeoutSeconds > maxApiMonitorTimeoutSeconds {
+		return maxApiMonitorTimeoutSeconds
+	}
+	return timeoutSeconds
+}
+
 type ApiMonitorService struct {
 	db              *gorm.DB
 	telegramService *TelegramService
@@ -219,12 +234,7 @@ func (s *ApiMonitorService) Create(userID uint, req *CreateApiMonitorRequest) (*
 		method = "GET"
 	}
 
-	timeout := req.TimeoutSeconds
-	if timeout <= 0 {
-		timeout = 10
-	} else if timeout > 60 {
-		timeout = 60
-	}
+	timeout := normalizeApiMonitorTimeout(req.TimeoutSeconds)
 
 	interval := req.IntervalMinutes
 	if interval <= 0 {
@@ -325,12 +335,7 @@ func (s *ApiMonitorService) Update(userID, id uint, req *UpdateApiMonitorRequest
 		updates["body"] = *req.Body
 	}
 	if req.TimeoutSeconds != nil {
-		to := *req.TimeoutSeconds
-		if to <= 0 {
-			to = 10
-		} else if to > 60 {
-			to = 60
-		}
+		to := normalizeApiMonitorTimeout(*req.TimeoutSeconds)
 		updates["timeout_seconds"] = to
 	}
 	if req.ExpectedStatus != nil {
@@ -421,9 +426,7 @@ func (s *ApiMonitorService) ExecuteCheck(
 		Headers:   make(map[string]string),
 	}
 
-	if timeoutSec <= 0 {
-		timeoutSec = 10
-	}
+	timeoutSec = normalizeApiMonitorTimeout(timeoutSec)
 
 	// 1. Prepare context with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSec)*time.Second)
@@ -671,10 +674,7 @@ func (s *ApiMonitorService) TestDirect(req *CreateApiMonitorRequest) (*CheckResu
 	if method == "" {
 		method = "GET"
 	}
-	timeout := req.TimeoutSeconds
-	if timeout <= 0 {
-		timeout = 10
-	}
+	timeout := normalizeApiMonitorTimeout(req.TimeoutSeconds)
 	expectedStatus := req.ExpectedStatus
 	if expectedStatus <= 0 {
 		expectedStatus = 200
